@@ -33,7 +33,12 @@ final class LookupPopupViewModel: ObservableObject {
         return store.contains(word: query)
     }
 
-    func lookup(query: String, sourceApp: String, accessibilityGranted: Bool) {
+    func lookup(
+        query: String,
+        sourceApp: String,
+        accessibilityGranted: Bool,
+        speakOverride: Bool? = nil
+    ) {
         self.accessibilityGranted = accessibilityGranted
         self.sourceAppName = sourceApp
         self.statusBanner = nil
@@ -47,7 +52,7 @@ final class LookupPopupViewModel: ObservableObject {
             return
         }
 
-        performLookup(for: cleaned)
+        performLookup(for: cleaned, speakOverride: speakOverride)
     }
 
     func performManualLookup() {
@@ -55,10 +60,10 @@ final class LookupPopupViewModel: ObservableObject {
         guard !cleaned.isEmpty else { return }
         self.inputText = cleaned
         self.statusBanner = nil
-        performLookup(for: cleaned)
+        performLookup(for: cleaned, speakOverride: nil)
     }
 
-    private func performLookup(for cleaned: String) {
+    private func performLookup(for cleaned: String, speakOverride: Bool?) {
         lookupTask?.cancel()
 
         // 1. Instant offline macOS system dictionary lookup
@@ -66,14 +71,17 @@ final class LookupPopupViewModel: ObservableObject {
         self.result = offlineBase
         self.isLoading = true
 
-        // 2. Auto-pronounce if enabled
-        if settings.autoSpeak {
+        // 2. Pronounce according to hotkey override or manual autoSpeak setting
+        let shouldSpeak = speakOverride ?? settings.autoSpeak
+        if shouldSpeak {
             speech.speak(
                 text: cleaned,
                 accent: settings.preferredAccent,
                 preferredAudioURL: settings.preferredAccent == .us ? offlineBase.audioURLUS : offlineBase.audioURLUK,
                 useOnline: settings.useOnlinePronunciation
             )
+        } else {
+            speech.stop()
         }
 
         // 3. Async online enrichment (Chinese meaning, IPA, examples, human audio)
@@ -150,18 +158,31 @@ final class FloatingPanelController {
         self.onOpenAccessibilitySettings = onOpenAccessibilitySettings
     }
 
-    func showNearCursor(query: String, sourceApp: String, accessibilityGranted: Bool) {
+    func showNearCursor(
+        query: String,
+        sourceApp: String,
+        accessibilityGranted: Bool,
+        speakOverride: Bool? = nil
+    ) {
         let panel = ensurePanel()
+        let keepPinnedPosition = viewModel.isPinned && panel.isVisible
+
         viewModel.lookup(
             query: query,
             sourceApp: sourceApp,
-            accessibilityGranted: accessibilityGranted
+            accessibilityGranted: accessibilityGranted,
+            speakOverride: speakOverride
         )
 
-        let targetOrigin = computeOriginNearMouse(panelSize: panel.frame.size)
-        panel.setFrameOrigin(targetOrigin)
-        panel.orderFrontRegardless()
-        panel.makeKey()
+        if !keepPinnedPosition {
+            let targetOrigin = computeOriginNearMouse(panelSize: panel.frame.size)
+            panel.setFrameOrigin(targetOrigin)
+            panel.orderFrontRegardless()
+            panel.makeKey()
+        } else {
+            // Stay anchored at the user's pinned desktop location without jumping to the cursor
+            panel.orderFrontRegardless()
+        }
         installMonitors()
     }
 

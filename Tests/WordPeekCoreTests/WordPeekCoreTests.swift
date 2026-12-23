@@ -114,4 +114,21 @@ final class WordPeekCoreTests: XCTestCase {
         store.remove(word: "RESILIENT")
         XCTAssertEqual(store.entries.count, 0)
     }
+
+    func testAppSettingsDualHotkeys() {
+        let suiteName = "wordpeek.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let settings = AppSettings(defaults: defaults)
+        XCTAssertEqual(settings.hotkeyPreset, .optionD)
+        XCTAssertEqual(settings.silentHotkeyPreset, .optionS)
+
+        settings.hotkeyPreset = .optionQ
+        settings.silentHotkeyPreset = .optionShiftD
+
+        let reloaded = AppSettings(defaults: defaults)
+        XCTAssertEqual(reloaded.hotkeyPreset, .optionQ)
+        XCTAssertEqual(reloaded.silentHotkeyPreset, .optionShiftD)
+    }
 }

@@ -107,7 +107,7 @@ struct LookupPopupView: View {
                     .font(.system(size: 12))
             }
             .buttonStyle(.plain)
-            .help(viewModel.isPinned ? "取消固定窗口" : "固定窗口（点击外部不关闭）")
+            .help(viewModel.isPinned ? "已钉选固定位置（查词不移动窗口，点击取消）" : "钉选到当前桌面位置（点击外部不关闭，查词不移动窗口）")
 
             Button(action: onOpenBook) {
                 Image(systemName: "books.vertical")
@@ -365,7 +365,7 @@ struct LookupPopupView: View {
                 .foregroundColor(.secondary.opacity(0.6))
             Text("在任意网页或应用中选中英文")
                 .font(.system(size: 14, weight: .medium))
-            Text("按下 \(settings.hotkeyPreset.displayName) 即可查看中文释义并听发音，\n也可以直接在上方输入单词查询。")
+            Text("按 \(settings.hotkeyPreset.displayName) 查词并发音，按 \(settings.silentHotkeyPreset.displayName) 静音查词；\n也可以直接在上方输入单词查询。")
                 .font(.system(size: 12))
                 .foregroundColor(.secondary)
                 .multilineTextAlignment(.center)
@@ -377,6 +377,11 @@ struct LookupPopupView: View {
 
     private var footerBar: some View {
         HStack(spacing: 8) {
+            if viewModel.isPinned {
+                Label("已固定", systemImage: "pin.fill")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundColor(.accentColor)
+            }
             if !viewModel.sourceAppName.isEmpty {
                 Label(viewModel.sourceAppName, systemImage: "app.badge")
                     .font(.system(size: 11))
@@ -390,9 +395,9 @@ struct LookupPopupView: View {
                     .lineLimit(1)
             }
             Spacer()
-            Text("\(settings.hotkeyPreset.displayName) 查词")
+            Text("\(settings.hotkeyPreset.compactSymbol) 发音 · \(settings.silentHotkeyPreset.compactSymbol) 静音")
                 .font(.system(size: 10.5))
-                .foregroundColor(.secondary.opacity(0.8))
+                .foregroundColor(.secondary.opacity(0.85))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)

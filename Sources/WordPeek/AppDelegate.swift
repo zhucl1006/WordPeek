@@ -26,7 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         setupMenuBarItem()
-        registerGlobalHotkey()
+        registerGlobalHotkeys()
 
         hotkeyObserver = NotificationCenter.default.addObserver(
             forName: .wordPeekHotkeyDidChange,
@@ -34,7 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.registerGlobalHotkey()
+                self?.registerGlobalHotkeys()
             }
         }
 
@@ -55,7 +55,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        hotkeyManager.unregister()
+        hotkeyManager.unregisterAll()
         if let hotkeyObserver {
             NotificationCenter.default.removeObserver(hotkeyObserver)
         }
@@ -84,18 +84,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuWillOpen(_ menu: NSMenu) {
         menu.removeAllItems()
 
-        let header = NSMenuItem(
-            title: "WordPeek · 快捷键 \(settings.hotkeyPreset.displayName)",
+        let speechHeader = NSMenuItem(
+            title: "拾取并发音：\(settings.hotkeyPreset.displayName)",
             action: nil,
             keyEquivalent: ""
         )
-        header.isEnabled = false
-        menu.addItem(header)
+        speechHeader.isEnabled = false
+        menu.addItem(speechHeader)
+
+        let silentHeader = NSMenuItem(
+            title: "拾取不发音：\(settings.silentHotkeyPreset.displayName)",
+            action: nil,
+            keyEquivalent: ""
+        )
+        silentHeader.isEnabled = false
+        menu.addItem(silentHeader)
 
         menu.addItem(.separator())
 
         let quickLookupItem = NSMenuItem(
-            title: "快速查词弹窗...",
+            title: "打开手动查词弹窗...",
             action: #selector(openQuickLookup),
             keyEquivalent: "f"
         )
@@ -113,7 +121,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
 
         let autoSpeakItem = NSMenuItem(
-            title: "查词时自动朗读",
+            title: "手动输入/复习时自动朗读",
             action: #selector(toggleAutoSpeak),
             keyEquivalent: ""
         )
@@ -137,21 +145,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         accentRoot.submenu = accentSubmenu
         menu.addItem(accentRoot)
 
-        let hotkeySubmenu = NSMenu()
-        for preset in HotkeyPreset.allCases {
+        let speechHotkeySubmenu = NSMenu()
+        for preset in HotkeyPreset.speechPresets {
             let item = NSMenuItem(
                 title: preset.displayName,
-                action: #selector(selectHotkeyPreset(_:)),
+                action: #selector(selectSpeechHotkeyPreset(_:)),
                 keyEquivalent: ""
             )
             item.target = self
             item.representedObject = preset.rawValue
             item.state = settings.hotkeyPreset == preset ? .on : .off
-            hotkeySubmenu.addItem(item)
+            speechHotkeySubmenu.addItem(item)
         }
-        let hotkeyRoot = NSMenuItem(title: "切换全局快捷键", action: nil, keyEquivalent: "")
-        hotkeyRoot.submenu = hotkeySubmenu
-        menu.addItem(hotkeyRoot)
+        let speechHotkeyRoot = NSMenuItem(title: "切换「拾取并发音」快捷键", action: nil, keyEquivalent: "")
+        speechHotkeyRoot.submenu = speechHotkeySubmenu
+        menu.addItem(speechHotkeyRoot)
+
+        let silentHotkeySubmenu = NSMenu()
+        for preset in HotkeyPreset.silentPresets {
+            let item = NSMenuItem(
+                title: preset.displayName,
+                action: #selector(selectSilentHotkeyPreset(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = preset.rawValue
+            item.state = settings.silentHotkeyPreset == preset ? .on : .off
+            silentHotkeySubmenu.addItem(item)
+        }
+        let silentHotkeyRoot = NSMenuItem(title: "切换「拾取不发音」快捷键", action: nil, keyEquivalent: "")
+        silentHotkeyRoot.submenu = silentHotkeySubmenu
+        menu.addItem(silentHotkeyRoot)
 
         menu.addItem(.separator())
 
@@ -177,20 +201,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Actions
 
-    private func registerGlobalHotkey() {
-        hotkeyManager.register(preset: settings.hotkeyPreset) { [weak self] in
+    private func registerGlobalHotkeys() {
+        hotkeyManager.register(action: .lookupWithSpeech, preset: settings.hotkeyPreset) { [weak self] in
             Task { @MainActor in
-                await self?.handleGlobalHotkey()
+                await self?.handleGlobalHotkey(shouldSpeak: true)
+            }
+        }
+        hotkeyManager.register(action: .lookupSilent, preset: settings.silentHotkeyPreset) { [weak self] in
+            Task { @MainActor in
+                await self?.handleGlobalHotkey(shouldSpeak: false)
             }
         }
     }
 
-    private func handleGlobalHotkey() async {
+    private func handleGlobalHotkey(shouldSpeak: Bool) async {
         let capture = await TextCaptureService.shared.captureSelection()
         floatingPanelController.showNearCursor(
             query: capture.text,
             sourceApp: capture.sourceAppName,
-            accessibilityGranted: capture.accessibilityGranted
+            accessibilityGranted: capture.accessibilityGranted,
+            speakOverride: shouldSpeak
         )
     }
 
@@ -213,10 +243,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func selectHotkeyPreset(_ sender: NSMenuItem) {
+    @objc private func selectSpeechHotkeyPreset(_ sender: NSMenuItem) {
         if let raw = sender.representedObject as? String,
            let preset = HotkeyPreset(rawValue: raw) {
             settings.hotkeyPreset = preset
+        }
+    }
+
+    @objc private func selectSilentHotkeyPreset(_ sender: NSMenuItem) {
+        if let raw = sender.representedObject as? String,
+           let preset = HotkeyPreset(rawValue: raw) {
+            settings.silentHotkeyPreset = preset
         }
     }
 

@@ -25,16 +25,42 @@ public enum HotkeyPreset: String, CaseIterable, Identifiable, Codable {
     case optionD = "option_d"
     case optionQ = "option_q"
     case optionS = "option_s"
+    case optionF = "option_f"
+    case optionShiftD = "option_shift_d"
     case controlShiftD = "control_shift_d"
+    case controlShiftS = "control_shift_s"
 
     public var id: String { rawValue }
+
+    public static var speechPresets: [HotkeyPreset] {
+        [.optionD, .optionQ, .controlShiftD]
+    }
+
+    public static var silentPresets: [HotkeyPreset] {
+        [.optionS, .optionShiftD, .optionF, .controlShiftS]
+    }
 
     public var displayName: String {
         switch self {
         case .optionD: return "⌥ Option + D"
         case .optionQ: return "⌥ Option + Q"
         case .optionS: return "⌥ Option + S"
+        case .optionF: return "⌥ Option + F"
+        case .optionShiftD: return "⌥ Option + ⇧ Shift + D"
         case .controlShiftD: return "⌃ Control + ⇧ Shift + D"
+        case .controlShiftS: return "⌃ Control + ⇧ Shift + S"
+        }
+    }
+
+    public var compactSymbol: String {
+        switch self {
+        case .optionD: return "⌥D"
+        case .optionQ: return "⌥Q"
+        case .optionS: return "⌥S"
+        case .optionF: return "⌥F"
+        case .optionShiftD: return "⌥⇧D"
+        case .controlShiftD: return "⌃⇧D"
+        case .controlShiftS: return "⌃⇧S"
         }
     }
 }
@@ -49,8 +75,10 @@ public final class AppSettings: ObservableObject {
         static let preferredAccent = "wordpeek.preferredAccent"
         static let useOnlinePronunciation = "wordpeek.useOnlinePronunciation"
         static let hotkeyPreset = "wordpeek.hotkeyPreset"
+        static let silentHotkeyPreset = "wordpeek.silentHotkeyPreset"
     }
 
+    /// Controls auto-speak when typing a word manually inside the popup or reviewing flashcards.
     @Published public var autoSpeak: Bool {
         didSet { defaults.set(autoSpeak, forKey: Keys.autoSpeak) }
     }
@@ -63,10 +91,19 @@ public final class AppSettings: ObservableObject {
         didSet { defaults.set(useOnlinePronunciation, forKey: Keys.useOnlinePronunciation) }
     }
 
+    /// Global shortcut for capturing text AND pronouncing it (default: Option + D).
     @Published public var hotkeyPreset: HotkeyPreset {
         didSet {
             defaults.set(hotkeyPreset.rawValue, forKey: Keys.hotkeyPreset)
             NotificationCenter.default.post(name: .wordPeekHotkeyDidChange, object: hotkeyPreset)
+        }
+    }
+
+    /// Global shortcut for capturing text WITHOUT pronouncing it (default: Option + S).
+    @Published public var silentHotkeyPreset: HotkeyPreset {
+        didSet {
+            defaults.set(silentHotkeyPreset.rawValue, forKey: Keys.silentHotkeyPreset)
+            NotificationCenter.default.post(name: .wordPeekHotkeyDidChange, object: silentHotkeyPreset)
         }
     }
 
@@ -92,10 +129,19 @@ public final class AppSettings: ObservableObject {
         }
 
         if let rawHotkey = defaults.string(forKey: Keys.hotkeyPreset),
-           let preset = HotkeyPreset(rawValue: rawHotkey) {
+           let preset = HotkeyPreset(rawValue: rawHotkey),
+           HotkeyPreset.speechPresets.contains(preset) {
             self.hotkeyPreset = preset
         } else {
             self.hotkeyPreset = .optionD
+        }
+
+        if let rawSilent = defaults.string(forKey: Keys.silentHotkeyPreset),
+           let silentPreset = HotkeyPreset(rawValue: rawSilent),
+           HotkeyPreset.silentPresets.contains(silentPreset) {
+            self.silentHotkeyPreset = silentPreset
+        } else {
+            self.silentHotkeyPreset = .optionS
         }
     }
 }
