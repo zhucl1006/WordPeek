@@ -1,0 +1,78 @@
+name: Release macOS App
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.version }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build and package Universal macOS App
+        run: |
+          chmod +x scripts/package_app.sh scripts/generate_icon.swift
+          ./scripts/package_app.sh "${{ steps.meta.outputs.version }}"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag }}"
+          NOTES=$(cat <<'EOF'
+          ## WordPeek ${{ steps.meta.outputs.tag }} (macOS Universal)
+
+          支持 Apple Silicon (M1/M2/M3/M4) 与 Intel Mac（macOS 13+）。
+
+          ### 主要功能
+          - **跨应用划词查词**：在任意网页、PDF、微信、VS Code 或其他应用中选中英文，按全局快捷键（默认 `Option + D`）立即在鼠标旁弹出悬浮卡片。
+          - **中文释义 + 音标 + 真人发音**：结合本地 macOS 系统词典与在线词典/翻译，支持美音/英音一键朗读（离线自动切换系统语音）。
+          - **本地生词本（SQLite）**：一键收录生词与短语，记录来源 App，支持搜索、筛选掌握程度、添加记忆笔记、导出 CSV。
+          - **交互式复习卡片**：隐藏中文释义抽查记忆，标记「没记住 / 有印象 / 已掌握」。
+
+          ### 安装与首次使用说明
+          1. 下载下方 `.dmg` 安装包，双击打开后将 `WordPeek.app` 拖入 `Applications` 文件夹。
+          2. 由于开源版本未使用付费 Apple Developer 证书公证，首次打开如提示「无法验证开发者」或「已损坏」，请在终端执行一次：
+             ```bash
+             xattr -cr /Applications/WordPeek.app
+             ```
+             然后正常双击打开即可。
+          3. 首次使用请前往 **系统设置 → 隐私与安全性 → 辅助功能**，勾选 `WordPeek`，即可在所有应用中自动获取选中英文。
+          EOF
+          )
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/*.dmg dist/*.zip dist/SHA256SUMS.txt --clobber
+          else
+            gh release create "${TAG}" \
+              dist/*.dmg dist/*.zip dist/SHA256SUMS.txt \
+              --title "WordPeek ${TAG}" \
+              --notes "${NOTES}"
+          fi
