@@ -146,7 +146,7 @@ final class FloatingPanelController {
     private let onOpenVocabularyBook: () -> Void
     private let onOpenAccessibilitySettings: () -> Void
 
-    private let panelSize = NSSize(width: 400, height: 390)
+    private let panelSize = NSSize(width: 400, height: 415)
 
     init(
         store: VocabularyStore,
@@ -215,6 +215,7 @@ final class FloatingPanelController {
         newPanel.isOpaque = false
         newPanel.backgroundColor = .clear
         newPanel.hasShadow = true
+        newPanel.isMovable = true
         newPanel.isMovableByWindowBackground = true
         newPanel.hidesOnDeactivate = false
         newPanel.onEscape = { [weak self] in

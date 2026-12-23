@@ -2,12 +2,38 @@ import AppKit
 import SwiftUI
 import WordPeekCore
 
+final class DraggableVisualEffectView: NSVisualEffectView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class DraggableNSView: NSView {
+    override var mouseDownCanMoveWindow: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: .openHand)
+    }
+}
+
+struct WindowDragArea: NSViewRepresentable {
+    func makeNSView(context: Context) -> DraggableNSView {
+        DraggableNSView()
+    }
+
+    func updateNSView(_ nsView: DraggableNSView, context: Context) {}
+}
+
 struct VisualEffectBackground: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .popover
     var blendingMode: NSVisualEffectView.BlendingMode = .behindWindow
 
     func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
+        let view = DraggableVisualEffectView()
         view.material = material
         view.blendingMode = blendingMode
         view.state = .active
@@ -33,6 +59,8 @@ struct LookupPopupView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            windowTitleBar
+            Divider().opacity(0.35)
             topSearchBar
             Divider().opacity(0.45)
 
@@ -63,7 +91,7 @@ struct LookupPopupView: View {
             Divider().opacity(0.45)
             footerBar
         }
-        .frame(width: 400, height: 390)
+        .frame(width: 400, height: 415)
         .background(VisualEffectBackground(material: .popover, blendingMode: .behindWindow))
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(
@@ -72,7 +100,71 @@ struct LookupPopupView: View {
         )
     }
 
-    // MARK: - Top Bar
+    // MARK: - Top Draggable Title Bar & Search Bar
+
+    private var windowTitleBar: some View {
+        ZStack {
+            WindowDragArea()
+
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundColor(.secondary.opacity(0.75))
+                    Text("WordPeek")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(.secondary)
+                    if viewModel.isPinned {
+                        Text("已固定 · 可拖动")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundColor(.accentColor)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.14))
+                            .clipShape(Capsule())
+                    }
+                }
+                .allowsHitTesting(false)
+
+                Spacer()
+
+                Button {
+                    viewModel.isPinned.toggle()
+                } label: {
+                    Image(systemName: viewModel.isPinned ? "pin.fill" : "pin")
+                        .foregroundColor(viewModel.isPinned ? .accentColor : .secondary)
+                        .font(.system(size: 12))
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(viewModel.isPinned ? "已钉选固定位置（查词不移动窗口，点击取消）" : "钉选到当前桌面位置（点击外部不关闭，查词不移动窗口）")
+
+                Button(action: onOpenBook) {
+                    Image(systemName: "books.vertical")
+                        .foregroundColor(.secondary)
+                        .font(.system(size: 12))
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("打开生词本")
+
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .foregroundColor(.secondary)
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(4)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("关闭 (Esc)")
+            }
+            .padding(.horizontal, 10)
+        }
+        .frame(height: 30)
+        .background(Color.primary.opacity(0.03))
+    }
 
     private var topSearchBar: some View {
         HStack(spacing: 8) {
@@ -98,35 +190,9 @@ struct LookupPopupView: View {
                 }
                 .buttonStyle(.plain)
             }
-
-            Button {
-                viewModel.isPinned.toggle()
-            } label: {
-                Image(systemName: viewModel.isPinned ? "pin.fill" : "pin")
-                    .foregroundColor(viewModel.isPinned ? .accentColor : .secondary)
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.plain)
-            .help(viewModel.isPinned ? "已钉选固定位置（查词不移动窗口，点击取消）" : "钉选到当前桌面位置（点击外部不关闭，查词不移动窗口）")
-
-            Button(action: onOpenBook) {
-                Image(systemName: "books.vertical")
-                    .foregroundColor(.secondary)
-                    .font(.system(size: 12))
-            }
-            .buttonStyle(.plain)
-            .help("打开生词本")
-
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .foregroundColor(.secondary)
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .buttonStyle(.plain)
-            .help("关闭 (Esc)")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.vertical, 8)
     }
 
     private var accessibilityBanner: some View {
@@ -376,30 +442,30 @@ struct LookupPopupView: View {
     }
 
     private var footerBar: some View {
-        HStack(spacing: 8) {
-            if viewModel.isPinned {
-                Label("已固定", systemImage: "pin.fill")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundColor(.accentColor)
+        ZStack {
+            WindowDragArea()
+
+            HStack(spacing: 8) {
+                if !viewModel.sourceAppName.isEmpty {
+                    Label(viewModel.sourceAppName, systemImage: "app.badge")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                if let source = viewModel.result?.sourceName, !source.isEmpty {
+                    Text(viewModel.sourceAppName.isEmpty ? source : "· \(source)")
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Text("\(settings.hotkeyPreset.compactSymbol) 发音 · \(settings.silentHotkeyPreset.compactSymbol) 静音")
+                    .font(.system(size: 10.5))
+                    .foregroundColor(.secondary.opacity(0.85))
             }
-            if !viewModel.sourceAppName.isEmpty {
-                Label(viewModel.sourceAppName, systemImage: "app.badge")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            if let source = viewModel.result?.sourceName, !source.isEmpty {
-                Text("· \(source)")
-                    .font(.system(size: 11))
-                    .foregroundColor(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer()
-            Text("\(settings.hotkeyPreset.compactSymbol) 发音 · \(settings.silentHotkeyPreset.compactSymbol) 静音")
-                .font(.system(size: 10.5))
-                .foregroundColor(.secondary.opacity(0.85))
+            .padding(.horizontal, 12)
+            .allowsHitTesting(false)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .frame(height: 28)
     }
 }
